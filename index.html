@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구글sa데일리리포트 raw 변환기</title>
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,"Malgun Gothic","맑은 고딕",sans-serif;
+    background:#eef6fd;color:#1e293b;display:flex;min-height:100vh;align-items:flex-start;justify-content:center;padding:28px 16px;}
+  .card{width:100%;max-width:760px;background:#ffffff;border:1px solid #d6e8f7;border-radius:18px;padding:30px 32px;
+    box-shadow:0 12px 40px rgba(56,139,221,.12);}
+  h1{margin:0 0 4px;font-size:22px;color:#0f3d63;}
+  .sub{color:#5b7794;font-size:13.5px;margin-bottom:22px;line-height:1.6;}
+  #drop{border:2px dashed #8fc3ec;border-radius:14px;padding:38px 20px;text-align:center;cursor:pointer;
+    transition:.15s;background:#f5fbff;}
+  #drop.hover{border-color:#2f93e0;background:#e4f2fd;}
+  #drop .big{font-size:16px;margin-bottom:6px;color:#13527f;font-weight:600;}
+  #drop .small{color:#6b89a3;font-size:13px;}
+  #file{display:none;}
+  .btn{margin-top:18px;width:100%;padding:14px;border:0;border-radius:11px;font-size:15px;font-weight:700;
+    cursor:pointer;background:#2f93e0;color:#fff;transition:.15s;}
+  .btn:hover{background:#1f82d0;}
+  .btn:disabled{background:#cbdcea;color:#8aa3b8;cursor:not-allowed;}
+  #fileList{margin-top:16px;display:flex;flex-direction:column;gap:7px;}
+  .frow{display:flex;align-items:center;gap:10px;background:#f7fbff;border:1px solid #e1eef9;border-radius:9px;padding:8px 12px;font-size:13px;}
+  .frow .fn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#2b4a63;}
+  .frow .x{color:#9bb3c6;cursor:pointer;font-weight:700;padding:0 4px;}
+  .badge{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;}
+  .b-eka{background:#e4f6ea;color:#1f7a44;}
+  .b-gu{background:#e9effe;color:#3351c4;}
+  .b-sin{background:#efe7fb;color:#7a39c4;}
+  .b-med{background:#fdefe0;color:#b5641a;}
+  .b-unk{background:#fde7e7;color:#c33;}
+  .cover{margin-top:14px;display:flex;gap:7px;flex-wrap:wrap;}
+  .chip{font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid #d9e6f2;color:#9fb3c4;background:#fff;}
+  .chip.on{border-color:#7bc08f;background:#edf9f1;color:#1f7a44;font-weight:600;}
+  #status{margin-top:18px;font-size:13.5px;line-height:1.85;white-space:pre-line;}
+  .ok{color:#1f8a4c;} .err{color:#d64545;} .warn{color:#c07a1a;}
+  .rules{margin-top:24px;border-top:1px solid #e8f1f9;padding-top:18px;}
+  .rules h2{font-size:14px;margin:0 0 4px;color:#0f3d63;}
+  .rules .note{font-size:12px;color:#7389a0;margin-bottom:10px;line-height:1.55;}
+  table.rt{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.rt th,table.rt td{border:1px solid #e3eef8;padding:6px 10px;text-align:left;}
+  table.rt th{background:#f3f9ff;color:#4a6782;font-weight:600;}
+  table.rt code{background:#eef5fc;padding:1px 5px;border-radius:4px;color:#1f5a8c;}
+  .foot{margin-top:20px;color:#8aa0b2;font-size:11.5px;line-height:1.6;}
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>구글sa데일리리포트 raw 변환기</h1>
+    <div class="sub">매체 · 에카 · RPA(구/신) 원본 raw를 한 번에 넣으면 <b>RAW_RPA · RAW_에카 · RAW_매체</b> 3시트 파일로 변환합니다.
+      파일은 순서 상관없이 자동 판별됩니다. 설치 불필요.</div>
+
+    <div id="drop">
+      <div class="big">📄 raw 파일들을 여기에 끌어다 놓으세요</div>
+      <div class="small">또는 클릭해서 여러 파일 선택 (.xlsx / .csv) — 매체·에카·구RPA·신RPA</div>
+    </div>
+    <input type="file" id="file" accept=".xlsx,.xls,.csv" multiple>
+
+    <div id="fileList"></div>
+    <div class="cover">
+      <span class="chip" id="cv-med">매체</span>
+      <span class="chip" id="cv-eka">에카</span>
+      <span class="chip" id="cv-gu">구RPA</span>
+      <span class="chip" id="cv-sin">신RPA</span>
+    </div>
+
+    <button class="btn" id="go" disabled>변환하고 다운로드</button>
+    <div id="status"></div>
+
+    <div class="rules">
+      <h2>리스팅 규칙 (더블/트리플리스팅 판정)</h2>
+      <div class="note">에카 키워드에 아래 <b>포함단어</b>가 있으면 해당 <b>라벨</b>로 출력됩니다(위에서부터 우선). 아무것도 안 걸리면 <b>메인</b>.<br>
+        ★ 신규 캠페인 추가 시 HTML 상단 <code>LISTING_RULES</code> 배열에 한 줄만 추가하세요.</div>
+      <table class="rt" id="ruleTable"></table>
+    </div>
+
+    <div class="foot">
+      규칙: 매체=노출·클릭·비용 전부 0인 행 삭제 후 C/J/K/M/P/Q/R 위치로 · 에카=기존 v4 로직(전환수 입력=출력 검증) ·
+      RPA=매체 날짜 기준 6코드(C457·C458·CA17·CA18·CB53·CB54) × 구RPA(E~N)+신RPA 피벗(O~T) · 모든 시트 날짜 오름차순.
+    </div>
+  </div>
+
+<script>
+/* ████████████████████████████████████████████████████████████████████
+   ★★★ 리스팅 규칙 (더블/트리플리스팅 판정) — 신규 캠페인은 여기만 수정 ★★★
+
+   - 에카 키워드에 아래 token(포함단어)이 들어있으면 그 label(라벨)로 출력됩니다.
+   - 위에서부터 순서대로 검사하며, 먼저 걸리는 규칙이 적용됩니다(우선순위).
+   - 아무것도 안 걸리면 '메인'.
+   - 대소문자 구분. 괄호 포함 토큰은 괄호째 매칭.
+
+   ▶ 신규 캠페인 추가 방법: 아래 목록에 { token:"포함단어", label:"라벨" } 한 줄 추가.
+     예) { token:"신규여행KW", label:"여행" },
+   ████████████████████████████████████████████████████████████████████ */
+window.LISTING_RULES = [
+  { token: "RLSA",       label: "RLSA" },
+  { token: "NPAY",       label: "NPAY" },
+  { token: "듀얼",        label: "듀얼리스팅" },
+  { token: "NCA",        label: "NCA" },
+  { token: "LONGTERM",   label: "장기" },
+  { token: "(3040대)",    label: "3040대" },
+  { token: "(대표k)",     label: "대표" },
+  { token: "(비구매고객)", label: "이탈고객확보" },
+  { token: "목표Test",    label: "목표Test" },
+];
+window.DEFAULT_LABEL = "메인";
+/* ↑↑↑ 신규 캠페인은 위 목록에만 추가하면 됩니다. 아래 코드는 건드리지 마세요. ↓↓↓ */
+
+</script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>/* ===================================================================
+   구글sa데일리리포트 raw 변환기 - 공통 변환 로직 (브라우저/node 공용)
+   XLSX 전역 필요.
+   =================================================================== */
+(function (root) {
+  "use strict";
+
+  /* ========================================================
+     [리스팅 규칙]  ★ 신규 캠페인 추가 시 여기만 수정하세요 ★
+     - 위에서부터 순서대로 검사(우선순위). 먼저 걸리는 규칙이 적용됩니다.
+     - token: 에카 키워드 안에 이 문자열이 포함되면
+     - label: 이 더블/트리플리스팅으로 출력
+     - 대소문자 구분. 괄호 포함 토큰은 괄호째 매칭.
+     - 아무것도 안 걸리면 '메인'.
+     ======================================================== */
+  // 규칙은 가변(let) — 화면 편집기에서 setRules()로 교체 가능.
+  // 초기값: 파일 최상단 part_top(window.LISTING_RULES). 없으면 아래 기본값.
+  const FALLBACK_RULES = [
+    { token: "RLSA",       label: "RLSA" },
+    { token: "NPAY",       label: "NPAY" },
+    { token: "듀얼",        label: "듀얼리스팅" },
+    { token: "NCA",        label: "NCA" },
+    { token: "LONGTERM",   label: "장기" },
+    { token: "(3040대)",    label: "3040대" },
+    { token: "(대표k)",     label: "대표" },
+    { token: "(비구매고객)", label: "이탈고객확보" },
+    { token: "목표Test",    label: "목표Test" },
+  ];
+  let LISTING_RULES = (root.LISTING_RULES && root.LISTING_RULES.length) ? root.LISTING_RULES.slice() : FALLBACK_RULES.slice();
+  let DEFAULT_LABEL = root.DEFAULT_LABEL || "메인";
+  // 출력 정렬 순서(리스팅)
+  const TAG_ORDER = { "메인":0,"NCA":1,"장기":2,"3040대":3,"대표":4,"이탈고객확보":5,"NPAY":6,"RLSA":7,"듀얼리스팅":8,"목표Test":9 };
+
+  // 대상 채널코드 (RPA) — 이 순서(오름차순)대로 출력
+  const TARGET_CODES = ["C457","C458","CA17","CA18","CB53","CB54"];
+
+  /* ---------- 날짜 유틸 (시간대 영향 없이 엑셀 시리얼 정수로) ---------- */
+  const EPOCH = Date.UTC(1899, 11, 30);
+  const WEEKDAY_KR = ["일","월","화","수","목","금","토"];
+  function serialToYMD(s){ const dt=new Date(EPOCH+Math.round(s)*86400000);
+    return {y:dt.getUTCFullYear(),m:dt.getUTCMonth()+1,d:dt.getUTCDate(),serial:Math.round(s)};}
+  function ymdToSerial(y,m,d){ return Math.round((Date.UTC(y,m-1,d)-EPOCH)/86400000); }
+  function dow(y,m,d){ return new Date(Date.UTC(y,m-1,d)).getUTCDay(); }
+  function weeknum(o){ const j=dow(o.y,1,1); const days=o.serial-ymdToSerial(o.y,1,1); return Math.floor((days+j)/7)+1; }
+  function weekDetail(o){ const mo=(dow(o.y,o.m,o.d)+6)%7; const wed=serialToYMD(o.serial-mo+2);
+    return wed.m+"월"+(Math.floor((wed.d-1)/7)+1)+"주차"; }
+  function parseAnyDate(v){
+    if(v==null||v==="") return null;
+    if(typeof v==="number"){ // 엑셀 시리얼 or yyyymmdd 정수
+      if(v>19000000){ const s=String(v); return mkYMD(+s.slice(0,4),+s.slice(4,6),+s.slice(6,8)); }
+      return serialToYMD(v);
+    }
+    const s=String(v).trim();
+    let m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if(m) return mkYMD(+m[1],+m[2],+m[3]);
+    m=s.match(/^(\d{4})(\d{2})(\d{2})$/); // yyyymmdd
+    if(m) return mkYMD(+m[1],+m[2],+m[3]);
+    if(v instanceof Date) return mkYMD(v.getUTCFullYear(),v.getUTCMonth()+1,v.getUTCDate());
+    return null;
+  }
+  function mkYMD(y,m,d){ return {y,m,d,serial:ymdToSerial(y,m,d)}; }
+  function num(v){ if(v==null) return 0; if(typeof v==="number") return v;
+    const s=String(v).replace(/[",\s]/g,"").trim(); if(s==="") return 0; const n=Number(s); return isNaN(n)?0:n; }
+
+  function listingTag(kw){
+    const k=String(kw==null?"":kw);
+    for(const r of LISTING_RULES){ if(k.includes(r.token)) return r.label; }
+    return DEFAULT_LABEL;
+  }
+
+  /* ================= 1) 에카 변환 (v4 로직, 규칙만 외부화) ================= */
+  const CONV_MAP = {"4.자동차보험료산출완_new":"자동차","4.이륜차보험료산출완_new":"이륜차","원데이_보험료산출완_new":"원데이"};
+  const CONV_COLS = ["4.자동차보험료산출완_new","4.이륜차보험료산출완_new","원데이_보험료산출완_new"];
+  const EKA_HEADERS = ["년도","월","날짜","주차 상세","주차","요일","매체","채널","광고상품","더블/트리플리스팅"].concat(CONV_COLS);
+
+  function convertEka(wb){
+    const groups=new Map(); let inputRows=0,dropped=0,tin=0;
+    wb.SheetNames.forEach(function(sn){
+      const ws=wb.Sheets[sn];
+      const rows=XLSX.utils.sheet_to_json(ws,{defval:"",raw:true});
+      if(!rows.length || !("전환구분" in rows[0])) return;
+      const hasKeyword=("(구글용)키워드" in rows[0])||("구글용" in rows[0])||("키워드/세부항목" in rows[0]);
+      rows.forEach(function(r){
+        inputRows++;
+        const conv=r["전환구분"];
+        if(!(conv in CONV_MAP)){dropped++;return;}
+        const kind=CONV_MAP[conv];
+        const dev=String(r["디바이스"]||"").trim().toUpperCase()==="M"?"M":"PC";
+        const kw=r["(구글용)키워드"]||r["구글용"]||r["키워드/세부항목"];
+        const qty=Number(r["합계 : 전환수"])||0; tin+=qty;
+        let channel,product;
+        if(kind==="자동차"){channel=dev==="M"?"구글M":"구글PC";product="자동차보험";}
+        else if(kind==="이륜차"){channel="구글이륜차";product="이륜차보험"+dev;}
+        else {channel="구글원데이";product="원데이보험";}
+        const o=parseAnyDate(r["date"]||r["방문 일자"]); if(!o) return;
+        const yy=o.y+"년", mm=String(o.m).padStart(2,"0")+"월";
+        const wkDetail=weekDetail(o), wk=weeknum(o), yoil=WEEKDAY_KR[dow(o.y,o.m,o.d)];
+        const tag=hasKeyword?listingTag(kw):"듀얼리스팅";
+        const key=[o.serial,wkDetail,wk,yoil,channel,product,tag].join("|");
+        if(!groups.has(key)) groups.set(key,{serial:o.serial,
+          fields:[yy,mm,o.serial,wkDetail,wk,yoil,"구글",channel,product,tag],
+          vals:{"4.자동차보험료산출완_new":0,"4.이륜차보험료산출완_new":0,"원데이_보험료산출완_new":0}});
+        groups.get(key).vals[conv]+=qty;
+      });
+    });
+    const arr=Array.from(groups.values());
+    arr.sort(function(a,b){const A=a.fields,B=b.fields;
+      return (a.serial-b.serial)||A[7].localeCompare(B[7])||A[8].localeCompare(B[8])||
+        ((TAG_ORDER[A[9]]??99)-(TAG_ORDER[B[9]]??99));});
+    let tout=0; const aoa=[EKA_HEADERS];
+    arr.forEach(function(g){const row=g.fields.slice();
+      CONV_COLS.forEach(function(c){row.push(g.vals[c]);tout+=g.vals[c];}); aoa.push(row);});
+    return {aoa,dateCol:2,stats:{inputRows,dropped,groups:arr.length,tin,tout,ok:tin===tout}};
+  }
+
+  /* ================= 2) 매체 변환 (CSV UTF-16탭 / xlsx) ================= */
+  // rows: 배열의 배열(헤더 포함). 헤더행 자동 탐색.
+  function convertMaedae(rows){
+    let h=-1;
+    for(let i=0;i<rows.length;i++){ const r=rows[i]||[]; if(r[0]&&String(r[0]).trim()==="일"){h=i;break;} }
+    if(h<0) throw new Error("매체 raw에서 '일' 헤더행을 찾지 못했습니다.");
+    const hdr=rows[h].map(x=>String(x==null?"":x).trim());
+    const col=(name)=>hdr.indexOf(name);
+    const ci={날짜:col("일"),캠페인:col("캠페인"),그룹:col("광고그룹"),기기:col("기기"),
+      노출:col("노출수"),클릭:col("클릭수"),비용:col("비용")};
+    // 헤더: 채우는 7개 열(C/J/K/M/P/Q/R)만 제 위치에, 나머지는 빈 셀(null)
+    const MH=new Array(18).fill(null);
+    MH[2]="날짜"; MH[9]="기기"; MH[10]="캠페인명"; MH[12]="그룹"; MH[15]="노출수_r"; MH[16]="클릭수_r"; MH[17]="광고비_r";
+    const out=[]; let total=0,dropped=0; const dates=new Set();
+    for(let i=h+1;i<rows.length;i++){
+      const r=rows[i]; if(!r||!r[ci.날짜]||String(r[ci.날짜]).trim()==="") continue;
+      total++;
+      const imp=num(r[ci.노출]),clk=num(r[ci.클릭]),cost=num(r[ci.비용]);
+      if(imp===0&&clk===0&&cost===0){dropped++;continue;}
+      const o=parseAnyDate(r[ci.날짜]); if(!o){dropped++;continue;}
+      dates.add(o.serial);
+      const row=new Array(18).fill(null); // 빈 열은 진짜 빈 셀(null) → 단축키 이동 정상
+      row[2]=o.serial;                    // C 날짜
+      row[9]=String(r[ci.기기]||"").trim(); // J 기기
+      row[10]=String(r[ci.캠페인]||"").trim(); // K 캠페인명
+      row[12]=String(r[ci.그룹]||"").trim();   // M 그룹
+      row[15]=imp; row[16]=clk; row[17]=cost;  // P,Q,R
+      out.push({serial:o.serial,row});
+    }
+    out.sort((a,b)=>a.serial-b.serial); // 날짜 오름차순(안정)
+    const aoa=[MH].concat(out.map(x=>x.row));
+    return {aoa,dateCol:2,dates,stats:{total,dropped,kept:out.length}};
+  }
+
+  /* ================= 3) 구RPA / 신RPA → RPA 시트 ================= */
+  // 구RPA: {기준일자, 채널코드, 유입고객수...갱신체결보험료}
+  function parseGuRpa(rows){ // rows = sheet_to_json 결과(객체배열)
+    const map=new Map(); // key = serial|code -> [10 values]
+    const GU=["유입고객수","설계고객수","신규설계고객수","갱신설계고객수","체결건수","신규체결건수","갱신체결건수","체결보험료","신규체결보험료","갱신체결보험료"];
+    rows.forEach(r=>{
+      const o=parseAnyDate(r["기준일자"]); if(!o) return;
+      const code=String(r["채널코드"]||"").trim();
+      map.set(o.serial+"|"+code, GU.map(k=>num(r[k])));
+    });
+    return map;
+  }
+  // 신RPA(피벗 전 raw): {기준일자,대행사구분,채널코드,보종,신규갱신,SUM(매출),SUM(체결)}
+  function parseSinRpa(rows){
+    // key = serial|code -> {che_t,che_n,che_g, mae_t,mae_n,mae_g, has}
+    const map=new Map();
+    rows.forEach(r=>{
+      const o=parseAnyDate(r["기준일자"]); if(!o) return;
+      const code=String(r["채널코드"]||"").trim();
+      const cat=String(r["신규갱신"]||"").trim();
+      const che=num(r["SUM(체결)"]), mae=num(r["SUM(매출)"]);
+      const k=o.serial+"|"+code;
+      let v=map.get(k); if(!v){v={che_t:0,che_n:0,che_g:0,mae_t:0,mae_n:0,mae_g:0,has:true};map.set(k,v);}
+      v.che_t+=che; v.mae_t+=mae;
+      if(cat.indexOf("1.신규")===0){v.che_n+=che;v.mae_n+=mae;}
+      else if(cat.indexOf("2.갱신")===0){v.che_g+=che;v.mae_g+=mae;}
+      // 3.기타 등은 전체합계(che_t/mae_t)에만 반영
+    });
+    return map;
+  }
+
+  function buildRpa(guMap,sinMap,dateSerials){
+    const RH=["기준일자","채널코드","유입고객수","설계고객수","신규설계고객수","갱신설계고객수","체결건수","신규체결건수","갱신체결건수","체결보험료","신규체결보험료","갱신체결보험료","체결건수(NEW)","신규체결건수(NEW)","갱신체결건수(NEW)","체결보험료(NEW)","신규체결보험료(NEW)","갱신체결보험료(NEW)"];
+    const aoa=[RH];
+    const dates=Array.from(dateSerials).sort((a,b)=>a-b);
+    const miss={gu:[],sin:[]};
+    dates.forEach(serial=>{
+      TARGET_CODES.forEach(code=>{
+        const k=serial+"|"+code;
+        const row=[serial,code];
+        const gu=guMap.get(k);
+        if(gu){ gu.forEach(v=>row.push(v)); }
+        else { for(let i=0;i<10;i++) row.push(null); miss.gu.push(k); }
+        const s=sinMap.get(k);
+        if(s){ row.push(s.che_t,s.che_n,s.che_g,s.mae_t,s.mae_n,s.mae_g); }
+        else { for(let i=0;i<6;i++) row.push(null); miss.sin.push(k); }
+        aoa.push(row);
+      });
+    });
+    return {aoa,dateCol:0,stats:{days:dates.length,rows:aoa.length-1,miss}};
+  }
+
+  /* ================= 파일 역할 자동 판별 ================= */
+  // 반환: {eka:[wb...], gu:[rows...], sin:[rows...], maedae:[rows...], unknown:[name...]}
+  function headerOf(ws){ // 첫 행 헤더 문자열 배열
+    const a=XLSX.utils.sheet_to_json(ws,{header:1,range:0,defval:""})[0]||[];
+    return a.map(x=>String(x==null?"":x).replace(/\n/g," ").trim());
+  }
+  function classifyWorkbook(wb){ // -> {eka:bool, guRows:[], sinRows:[], maedaeRows:[]}
+    const res={eka:false,guRows:null,sinRows:null,maedaeRows:null};
+    wb.SheetNames.forEach(sn=>{
+      const ws=wb.Sheets[sn]; const h=headerOf(ws);
+      const has=(x)=>h.includes(x);
+      if(has("전환구분")) res.eka=true;
+      else if(has("유입고객수")&&has("설계고객수")) res.guRows=XLSX.utils.sheet_to_json(ws,{defval:""});
+      else if(has("신규갱신")&&(has("SUM(체결)")||has("SUM(매출)"))) res.sinRows=XLSX.utils.sheet_to_json(ws,{defval:""});
+      else if(has("캠페인")&&has("광고그룹")&&(has("노출수")||has("클릭수"))){
+        res.maedaeRows=XLSX.utils.sheet_to_json(ws,{header:1,defval:""});
+      }
+    });
+    return res;
+  }
+
+  function setRules(rules, def){
+    if(Array.isArray(rules)) LISTING_RULES = rules.slice();
+    if(def!=null && def!=="") DEFAULT_LABEL = def;
+    root.RawConvert.LISTING_RULES = LISTING_RULES;
+    root.RawConvert.DEFAULT_LABEL = DEFAULT_LABEL;
+  }
+  function getRules(){ return { rules: LISTING_RULES.slice(), def: DEFAULT_LABEL }; }
+
+  root.RawConvert = {
+    LISTING_RULES, DEFAULT_LABEL, FALLBACK_RULES, TARGET_CODES,
+    convertEka, convertMaedae, parseGuRpa, parseSinRpa, buildRpa,
+    classifyWorkbook, listingTag, num, parseAnyDate,
+    setRules, getRules, EKA_HEADERS
+  };
+})(typeof window!=="undefined"?window:(typeof globalThis!=="undefined"?globalThis:this));
+</script>
+<script>/* ================= UI ================= */
+(function(){
+  const RC = window.RawConvert;
+  const drop=document.getElementById('drop'), fileInput=document.getElementById('file'),
+        go=document.getElementById('go'), statusEl=document.getElementById('status'),
+        listEl=document.getElementById('fileList');
+  if(typeof XLSX==="undefined"){
+    statusEl.className='err';
+    statusEl.textContent='⚠ 엑셀 라이브러리(CDN) 로드 실패 — 인터넷 연결 또는 cdn.jsdelivr.net 차단 여부를 확인하세요. (오프라인 환경이면 내장형 버전이 필요합니다)';
+    go.disabled=true;
+  }
+  let entries=[]; // {name, roles:Set, wb, maedaeRows, guRows, sinRows, err}
+
+  // ---- 리스팅 규칙 표 렌더 ----
+  (function renderRules(){
+    const t=document.getElementById('ruleTable');
+    let h="<tr><th style='width:60px'>우선순위</th><th>포함단어</th><th>라벨</th></tr>";
+    RC.LISTING_RULES.forEach((r,i)=>{ h+=`<tr><td>${i+1}</td><td><code>${esc(r.token)}</code></td><td>${esc(r.label)}</td></tr>`; });
+    h+=`<tr><td>-</td><td style="color:#8aa0b2">(그 외 전부)</td><td><b>${esc(RC.DEFAULT_LABEL)}</b></td></tr>`;
+    t.innerHTML=h;
+  })();
+  function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+  // ---- 파일 디코드/판별 ----
+  function readMaedaeText(buf){
+    const b=new Uint8Array(buf); let enc="utf-8";
+    if(b[0]===0xff&&b[1]===0xfe) enc="utf-16le";
+    else if(b[0]===0xfe&&b[1]===0xff) enc="utf-16be";
+    let text=new TextDecoder(enc).decode(b);
+    if(text.charCodeAt(0)===0xFEFF) text=text.slice(1);
+    const delim=(text.split("\t").length>text.split(",").length)?"\t":",";
+    return text.split(/\r?\n/).map(l=>l.split(delim));
+  }
+  function looksMaedae(rows){
+    for(let i=0;i<Math.min(rows.length,10);i++){ const r=rows[i]||[]; if(r.includes("일")&&r.includes("캠페인")&&r.includes("광고그룹")) return true; }
+    return false;
+  }
+
+  function classify(file){
+    return new Promise((resolve)=>{
+      const rd=new FileReader();
+      rd.onload=e=>{
+        const buf=e.target.result; const roles=new Set(); const ent={name:file.name,roles};
+        try{
+          const isCsv=/\.csv$/i.test(file.name);
+          // CSV → 매체 시도
+          if(isCsv){
+            const rows=readMaedaeText(buf);
+            if(looksMaedae(rows)){ ent.maedaeRows=rows; roles.add("매체"); return resolve(ent); }
+          }
+          // xlsx 또는 CSV가 매체 아님 → 워크북 파싱
+          let wb;
+          try{ wb=XLSX.read(new Uint8Array(buf),{type:'array'}); }
+          catch(_){ // CSV를 xlsx로 못읽으면 매체로 한번 더
+            const rows=readMaedaeText(buf);
+            if(looksMaedae(rows)){ ent.maedaeRows=rows; roles.add("매체"); return resolve(ent); }
+            throw _;
+          }
+          const c=RC.classifyWorkbook(wb);
+          if(c.eka){ ent.wb=wb; roles.add("에카"); }
+          if(c.guRows){ ent.guRows=c.guRows; roles.add("구RPA"); }
+          if(c.sinRows){ ent.sinRows=c.sinRows; roles.add("신RPA"); }
+          if(c.maedaeRows){ ent.maedaeRows=c.maedaeRows; roles.add("매체"); }
+          if(roles.size===0) roles.add("알수없음");
+        }catch(err){ ent.err=err.message; roles.add("알수없음"); }
+        resolve(ent);
+      };
+      if(/\.csv$/i.test(file.name)) rd.readAsArrayBuffer(file); else rd.readAsArrayBuffer(file);
+    });
+  }
+
+  function badge(role){
+    const m={"에카":"b-eka","구RPA":"b-gu","신RPA":"b-sin","매체":"b-med","알수없음":"b-unk"};
+    return `<span class="badge ${m[role]||'b-unk'}">${role}</span>`;
+  }
+  function render(){
+    listEl.innerHTML=entries.map((en,i)=>{
+      const b=Array.from(en.roles).map(badge).join(" ");
+      return `<div class="frow">${b}<span class="fn" title="${esc(en.name)}">${esc(en.name)}</span><span class="x" data-i="${i}">✕</span></div>`;
+    }).join("");
+    listEl.querySelectorAll('.x').forEach(x=>x.onclick=()=>{ entries.splice(+x.dataset.i,1); render(); });
+    // coverage chips
+    const have=new Set(); entries.forEach(e=>e.roles.forEach(r=>have.add(r)));
+    [["cv-med","매체"],["cv-eka","에카"],["cv-gu","구RPA"],["cv-sin","신RPA"]].forEach(([id,r])=>{
+      document.getElementById(id).classList.toggle("on",have.has(r));
+    });
+    go.disabled = entries.length===0;
+  }
+
+  async function addFiles(fileList){
+    statusEl.textContent="";
+    for(const f of fileList){ const en=await classify(f); entries.push(en); render(); }
+  }
+
+  drop.onclick=()=>fileInput.click();
+  fileInput.onchange=e=>{ addFiles(e.target.files); fileInput.value=""; };
+  ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('hover');}));
+  ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('hover');}));
+  drop.addEventListener('drop',e=>{ if(e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+
+  // ---- 변환 ----
+  function setDateFmt(ws,colIdx){
+    const range=XLSX.utils.decode_range(ws['!ref']);
+    for(let R=1;R<=range.e.r;R++){ const cell=ws[XLSX.utils.encode_cell({r:R,c:colIdx})];
+      if(cell&&typeof cell.v==='number'){ cell.t='n'; cell.z='yyyy-mm-dd'; } }
+  }
+  function serialToStr(s){ const d=new Date(Date.UTC(1899,11,30)+s*86400000); return d.toISOString().slice(0,10); }
+  function serialToYYMMDD(s){ const d=new Date(Date.UTC(1899,11,30)+s*86400000);
+    const p=n=>String(n).padStart(2,"0"); return String(d.getUTCFullYear()).slice(2)+p(d.getUTCMonth()+1)+p(d.getUTCDate()); }
+  function cols(widths){ return widths.map(w=>({wch:w})); }
+  function maxSerialOf(aoa,colIdx){ let mx=-1; for(let i=1;i<aoa.length;i++){ const v=aoa[i][colIdx]; if(typeof v==="number"&&v>mx) mx=v; } return mx; }
+
+  go.onclick=()=>{
+    statusEl.className=''; statusEl.textContent='변환 중...';
+    try{
+      const msgs=[]; const outWb=XLSX.utils.book_new();
+      let medWs=null; let maxSerial=-1;
+
+      // 집계
+      const guRows=[], sinRows=[]; let maedaeRows=null; const ekaWbs=[];
+      entries.forEach(en=>{
+        if(en.roles.has("에카")&&en.wb) ekaWbs.push(en.wb);
+        if(en.guRows) guRows.push(...en.guRows);
+        if(en.sinRows) sinRows.push(...en.sinRows);
+        if(en.maedaeRows){ maedaeRows = maedaeRows ? maedaeRows.concat(en.maedaeRows.slice(findHdr(en.maedaeRows)+1)) : en.maedaeRows; }
+      });
+
+      // --- 매체 ---
+      let medDates=new Set(), medOut=null;
+      if(maedaeRows){ medOut=RC.convertMaedae(maedaeRows); medDates=medOut.dates;
+        medWs=XLSX.utils.aoa_to_sheet(medOut.aoa); setDateFmt(medWs,medOut.dateCol);
+        // 열폭: C 날짜12 · J 기기9 · K 캠페인명26 · M 그룹28 · P/Q/R 숫자
+        medWs['!cols']=cols([7,7,12,10,7,5,7,10,11,9,26,13,28,11,9,12,10,13]);
+        maxSerial=Math.max(maxSerial,maxSerialOf(medOut.aoa,2));
+        msgs.push(`[매체] 총 ${medOut.stats.total}행 → 전부0 삭제 ${medOut.stats.dropped}행 → 남은 ${medOut.stats.kept}행`);
+      }
+
+      // --- 에카 ---
+      let ekaWs=null;
+      if(ekaWbs.length){
+        let allAoa=null, tin=0,tout=0,grp=0;
+        ekaWbs.forEach((wb,i)=>{ const r=RC.convertEka(wb);
+          if(!allAoa) allAoa=r.aoa.slice(); else allAoa=allAoa.concat(r.aoa.slice(1));
+          tin+=r.stats.tin; tout+=r.stats.tout; grp+=r.stats.groups; });
+        ekaWs=XLSX.utils.aoa_to_sheet(allAoa); setDateFmt(ekaWs,2);
+        ekaWs['!cols']=cols([8,6,12,11,6,5,7,11,12,15,13,13,13]); // C 날짜12
+        maxSerial=Math.max(maxSerial,maxSerialOf(allAoa,2));
+        const ok=tin===tout;
+        msgs.push(`[에카] ${grp}행 집계 · 전환수 입력 ${tin} = 출력 ${tout} ${ok?'(일치 OK)':'(⚠ 불일치 확인!)'}`);
+      }
+
+      // --- RPA ---
+      let rpaWs=null;
+      if(guRows.length||sinRows.length){
+        let dateSet=medDates;
+        if(!dateSet || dateSet.size===0){ // 매체 없으면 RPA 자체 날짜로 fallback
+          dateSet=new Set();
+          guRows.concat(sinRows).forEach(r=>{ const o=RC.parseAnyDate(r["기준일자"]); if(o) dateSet.add(o.serial); });
+          msgs.push(`[RPA] ⚠ 매체 없음 → RPA 파일 자체 날짜(${dateSet.size}일)로 출력`);
+        }
+        const guMap=RC.parseGuRpa(guRows), sinMap=RC.parseSinRpa(sinRows);
+        const rpa=RC.buildRpa(guMap,sinMap,dateSet);
+        rpaWs=XLSX.utils.aoa_to_sheet(rpa.aoa); setDateFmt(rpaWs,rpa.dateCol);
+        // A 기준일자12 · B 채널코드9 · 나머지 숫자/보험료 13
+        rpaWs['!cols']=cols([12,9,10,10,12,12,10,12,12,13,14,14,12,14,14,13,14,14]);
+        maxSerial=Math.max(maxSerial,maxSerialOf(rpa.aoa,0));
+        let line=`[RPA] ${rpa.stats.days}일 × 6코드 = ${rpa.stats.rows}행`;
+        if(rpa.stats.miss.gu.length) line+=`\n   · 구RPA 누락: ${uniqCodes(rpa.stats.miss.gu)}`;
+        if(rpa.stats.miss.sin.length) line+=`\n   · 신RPA 누락: ${uniqCodes(rpa.stats.miss.sin)}`;
+        msgs.push(line);
+      }
+
+      // --- 시트 조립 (순서: RPA, 에카, 매체) ---
+      if(rpaWs) XLSX.utils.book_append_sheet(outWb,rpaWs,"RAW_RPA");
+      if(ekaWs) XLSX.utils.book_append_sheet(outWb,ekaWs,"RAW_에카");
+      if(medWs) XLSX.utils.book_append_sheet(outWb,medWs,"RAW_매체(데일리업뎃필요)");
+
+      if(outWb.SheetNames.length===0){ statusEl.className='err'; statusEl.textContent='변환할 데이터가 없습니다. 파일을 확인해 주세요.'; return; }
+
+      const dstr = maxSerial>0 ? "_"+serialToYYMMDD(maxSerial) : "";
+      XLSX.writeFile(outWb,"google sa daily report raw"+dstr+".xlsx");
+      statusEl.className='ok';
+      statusEl.textContent="✔ 완료! 생성 시트: "+outWb.SheetNames.join(" / ")+"\n\n"+msgs.join("\n");
+    }catch(err){ statusEl.className='err'; statusEl.textContent='오류: '+err.message; }
+  };
+
+  function findHdr(rows){ for(let i=0;i<rows.length;i++){ if(rows[i]&&String(rows[i][0]).trim()==="일") return i; } return -1; }
+  function uniqCodes(keys){ const set=new Set(keys.map(k=>k.split("|")[1]+"@"+serialToStr(+k.split("|")[0]))); return Array.from(set).join(", "); }
+})();
+</script>
+</body>
+</html>
